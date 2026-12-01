@@ -12,6 +12,7 @@ import { FormatterFactory } from "./nodeFormatters/FormatterFactory";
 import { formatKeyword } from "./nodeFormatters/CommonFormatter";
 import { AstNodeType } from "./AstNodeTypes";
 import { handleError, ErrorCategory } from "../core/errorHandler";
+import { removeRedundantFromParens } from "./FromParenNormalizer";
 
 export class AstFormatter {
     private cfg: FormatOptions;
@@ -58,10 +59,24 @@ export class AstFormatter {
         try {
             ast = engine.astify(sql, this.dialect);
         } catch (e) {
-            // 任务 5（P3）：astify 失败会直接抛 ParseError，原先 format 没有 try-catch，
-            // 错误会冒泡到 VSCode 调用方。捕获后记录错误并返回原始 SQL，保证调用方仍可用。
-            handleError(e, "AstFormatter.format", ErrorCategory.FORMAT);
-            return sql;
+            // node-sql-parser cannot parse a parenthesized JOIN group used as
+            // the left operand of another JOIN (e.g. `FROM ((a JOIN b) JOIN c)`),
+            // which BI tools commonly emit. Such grouping is redundant because
+            // JOIN is left-associative, so retry once on the normalised SQL.
+            const normalized = removeRedundantFromParens(sql);
+            if (normalized !== sql) {
+                try {
+                    ast = engine.astify(normalized, this.dialect);
+                } catch (e2) {
+                    handleError(e2, "AstFormatter.format", ErrorCategory.FORMAT);
+                    return sql;
+                }
+            } else {
+                // 任务 5（P3）：astify 失败会直接抛 ParseError，原先 format 没有 try-catch，
+                // 错误会冒泡到 VSCode 调用方。捕获后记录错误并返回原始 SQL，保证调用方仍可用。
+                handleError(e, "AstFormatter.format", ErrorCategory.FORMAT);
+                return sql;
+            }
         }
         const statements = Array.isArray(ast) ? ast : [ast];
         return this.formatStatements(statements);

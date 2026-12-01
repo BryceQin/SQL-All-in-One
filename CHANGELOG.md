@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.39.2] - 2026-12-01
+
+### 修复
+
+#### FROM 子句中括号包裹的连接树无法格式化
+
+- 形如 `FROM (((t1 LEFT JOIN t2 ON ...) LEFT JOIN t3 ON ...) LEFT JOIN t4 ON ...)` 的语句此前解析失败，格式化器静默返回原文，表现为“点了格式化没反应”；原因是 node-sql-parser 5.4.x 无法解析“被括号包裹的连接组又作为另一个 JOIN 的左操作数”这一结构，报 `parentheses not match in from clause`
+- 新增 `src/formatter/FromParenNormalizer.ts`：首次解析失败时先移除 FROM 中语义冗余的连接树括号（JOIN 左结合，`((a JOIN b) JOIN c)` 等价于 `a JOIN b JOIN c`），再重试解析。派生表 `(SELECT ...)`、右侧连接分组 `a JOIN (b JOIN c)`、表达式括号以及字符串/注释中的括号均保持不变
+- 正常可解析的 SQL 不受影响，仅在首次解析失败后触发
+
+### 内部
+
+- 新增 `src/test/fromParenNormalizer.test.ts`，8 条用例覆盖括号归一化规则与格式化端到端回归
+- 局限：Hive / SparkSQL 仍不支持 `库.表.列` 三段式列名，含此类引用的语句请使用 MySQL 方言格式化
+
 ## [2.39.1] - 2026-12-01
 
 ### 修复
