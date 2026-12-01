@@ -1,5 +1,22 @@
 # Changelog
 
+## [2.39.1] - 2026-12-01
+
+### 修复
+
+#### 反引号限定的列引用被格式化为 `[object Object]`
+
+- node-sql-parser 会把 `` `t1`.`mon` `` 中的限定符解析成 `{ type: "backticks_quote_string", value: "t1" }` 对象，此前 `formatColumnRef` 直接 `String(table)`，导致带反引号限定列的 MySQL 语句输出 `[object Object].mon`；现取出限定符名称，与 FROM 子句一致地去掉引号，输出 `t1.mon`
+
+#### `CAST(... AS <类型>(精度))` 丢失括号内的精度
+
+- `CAST(x AS DECIMAL(22,4))` 此前输出 `CAST(x AS DECIMAL)`；`VARCHAR(255)`、`CHAR(10)`、`TIMESTAMP(3)` 等同样丢失 `(length)` 或 `(length, scale)`；现按 AST 中的 `length`/`scale` 还原，无精度参数的类型输出不变
+
+### 内部
+
+- `src/test/comprehensive.test.ts` 新增反引号限定列与 CAST 精度两条回归用例
+- 验证：`npm run compile`、`npm run lint` 通过；`comprehensive` 214 条用例中 213 通过（“非字符串输入”用例依赖 VS Code l10n 中文文案，独立 Node 环境不适用，与本次改动无关）
+
 ## [2.39.0] - 2026-11-25
 
 ### 新功能
