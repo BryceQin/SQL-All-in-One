@@ -135,9 +135,23 @@ export class ExpressionFormatter {
             colStr = String(column);
         }
         if (table) {
-            return String(table) + "." + colStr;
+            return this.formatQualifier(table) + "." + colStr;
         }
         return colStr;
+    }
+
+    /**
+     * node-sql-parser 把带引号的限定符（如 MySQL 的 `t1`）解析成
+     * `{ type: "backticks_quote_string", value: "t1" }` 对象，直接 String()
+     * 会输出 "[object Object]"。这里取出标识符名字，与 FROM 子句对 db/table
+     * 的处理保持一致（去掉引号）。
+     */
+    private formatQualifier(qualifier: unknown): string {
+        if (typeof qualifier === "string") return qualifier;
+        if (qualifier && typeof qualifier === "object" && "value" in qualifier) {
+            return String((qualifier as { value?: unknown }).value ?? "");
+        }
+        return String(qualifier);
     }
 
     private formatBinaryExpr(expr: AstNode): string {
@@ -396,15 +410,9 @@ export class ExpressionFormatter {
         const target = expr.target as unknown;
         let targetStr = "";
         if (Array.isArray(target)) {
-            targetStr = target
-                .map((t: unknown): string => {
-                    const tNode = t as Record<string, unknown>;
-                    return String(tNode.dataType ?? t);
-                })
-                .join(" ");
+            targetStr = target.map((t: unknown): string => this.formatCastTarget(t)).join(" ");
         } else if (target) {
-            const targetObj = target as Record<string, unknown>;
-            targetStr = String(targetObj.dataType ?? target);
+            targetStr = this.formatCastTarget(target);
         }
         return (
             formatKeyword("CAST", this.cfg.functionCase) +
@@ -416,6 +424,21 @@ export class ExpressionFormatter {
             targetStr +
             ")"
         );
+    }
+
+    /**
+     * node-sql-parser 把 `DECIMAL(22,4)` 之类的带精度类型解析成
+     * `{ dataType: "DECIMAL", length: 22, scale: 4 }`；只取 dataType 会丢掉
+     * 括号里的精度，所以这里按 AST 还原成 `TYPE(length[, scale])`。
+     */
+    private formatCastTarget(target: unknown): string {
+        if (typeof target === "string") return target;
+        if (!target || typeof target !== "object") return String(target);
+        const node = target as Record<string, unknown>;
+        const dataType = String(node.dataType ?? target);
+        if (node.length == null) return dataType;
+        const args = node.scale == null ? String(node.length) : `${String(node.length)},${String(node.scale)}`;
+        return `${dataType}(${args})`;
     }
 
     private formatInterval(expr: AstNode): string {

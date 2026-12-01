@@ -1240,9 +1240,23 @@ suite("Format edge cases", () => {
         assert.ok(result.includes("a.id") || result.includes("a . id"), "Should handle qualified columns");
     });
 
+    test("handles backtick-quoted qualified column references", () => {
+        const result = format("SELECT `t1`.`mon` FROM `cmes`.`tbl` `t1`", { language: "mysql" });
+        assert.ok(result.includes("t1.mon"), `Should resolve quoted qualifier, got: ${result}`);
+        assert.ok(!result.includes("[object Object]"), `Should not stringify qualifier object, got: ${result}`);
+    });
+
     test("handles CAST expression", () => {
         const result = format("SELECT CAST(id AS VARCHAR) FROM users");
         assert.ok(result.includes("CAST"), "Should contain CAST");
+    });
+
+    test("preserves precision and scale in CAST type", () => {
+        const result = format("SELECT CAST(x AS DECIMAL(22,4)) FROM t");
+        assert.ok(result.includes("DECIMAL(22,4)"), `Should keep CAST type precision, got: ${result}`);
+
+        const varcharResult = format("SELECT CAST(x AS VARCHAR(255)) FROM t");
+        assert.ok(varcharResult.includes("VARCHAR(255)"), `Should keep CAST type length, got: ${varcharResult}`);
     });
 
     test("handles BETWEEN expression", () => {
